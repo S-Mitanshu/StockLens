@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>StockLens — NSE Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0a0a0f;--surface:#111118;--surface2:#1a1a24;--border:#2a2a38;
+  --accent:#c8f135;--accent2:#7b61ff;--text:#eeeef2;--muted:#6b6b80;
+  --gain:#34d399;--loss:#f87171;
+  --fd:'Syne',sans-serif;--fm:'DM Mono',monospace;
+}
+body{background:var(--bg);color:var(--text);font-family:var(--fd);min-height:100vh;display:flex;flex-direction:column;}
+
+/* Ticker */
+.ticker-wrap{background:var(--surface);border-bottom:1px solid var(--border);overflow:hidden;height:34px;display:flex;align-items:center;}
+.ticker-track{display:flex;white-space:nowrap;animation:scroll 35s linear infinite;}
+.ticker-track:hover{animation-play-state:paused;}
+@keyframes scroll{0%{transform:translateX(0)}100%{transform:translateX(-50%)}}
+.ticker-item{display:inline-flex;align-items:center;gap:8px;padding:0 24px;font-family:var(--fm);font-size:12px;border-right:1px solid var(--border);}
+.ti-name{color:var(--muted);}
+.ti-price{color:var(--text);font-weight:500;}
+.ti-chg{font-size:11px;}
+.live-dot{width:6px;height:6px;border-radius:50%;background:var(--gain);display:inline-block;animation:pulse 2s ease-in-out infinite;}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* Header */
+header{background:var(--surface);border-bottom:1px solid var(--border);padding:0 20px;height:54px;display:flex;align-items:center;gap:14px;}
+.logo{font-size:19px;font-weight:800;letter-spacing:-0.5px;white-space:nowrap;}
+.logo span{color:var(--accent);}
+.search-wrap{flex:1;max-width:440px;position:relative;}
+.search-input{width:100%;background:var(--surface2);border:1px solid var(--border);color:var(--text);font-family:var(--fm);font-size:12px;padding:8px 14px;border-radius:10px;outline:none;transition:border-color 0.15s;}
+.search-input:focus{border-color:var(--accent2);}
+.search-input::placeholder{color:var(--muted);}
+.search-dropdown{position:absolute;top:calc(100% + 6px);left:0;right:0;background:var(--surface);border:1px solid var(--border);border-radius:10px;z-index:200;display:none;overflow:hidden;max-height:320px;overflow-y:auto;}
+.search-dropdown.open{display:block;}
+.search-item{padding:10px 14px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid var(--border);}
+.search-item:last-child{border-bottom:none;}
+.search-item:hover{background:var(--surface2);}
+.si-sym{font-family:var(--fm);font-size:12px;font-weight:500;color:var(--accent);min-width:70px;}
+.si-name{font-size:11px;color:var(--muted);flex:1;}
+.si-add{font-family:var(--fm);font-size:10px;background:var(--surface2);border:1px solid var(--border);color:var(--muted);padding:3px 8px;border-radius:6px;cursor:pointer;white-space:nowrap;}
+.si-add:hover{border-color:var(--accent);color:var(--accent);}
+.si-add.loading{color:var(--accent2);}
+.search-tip{padding:10px 14px;font-family:var(--fm);font-size:11px;color:var(--muted);}
+.header-right{display:flex;align-items:center;gap:10px;margin-left:auto;}
+.bhavcopy-btn{background:var(--surface2);border:1px solid var(--border);color:var(--text);font-family:var(--fm);font-size:11px;padding:6px 12px;border-radius:8px;cursor:pointer;transition:border-color 0.15s;white-space:nowrap;}
+.bhavcopy-btn:hover{border-color:var(--accent);}
+.countdown-pill{font-family:var(--fm);font-size:10px;color:var(--muted);background:var(--surface2);border:1px solid var(--border);padding:4px 10px;border-radius:20px;}
+.clock{font-family:var(--fm);font-size:11px;color:var(--muted);}
+
+/* Layout */
+.body-layout{display:grid;grid-template-columns:238px 1fr;flex:1;min-height:0;overflow:hidden;}
+
+/* Sidebar */
+aside{background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;}
+.wl-tabs{display:flex;border-bottom:1px solid var(--border);}
+.wl-tab{flex:1;background:none;border:none;color:var(--muted);font-family:var(--fm);font-size:10px;padding:9px 2px;cursor:pointer;border-bottom:2px solid transparent;transition:all 0.12s;}
+.wl-tab.active{color:var(--accent);border-bottom-color:var(--accent);}
+.company-list{flex:1;overflow-y:auto;}
+.company-btn{width:100%;background:none;border:none;padding:11px 14px;text-align:left;cursor:pointer;display:flex;justify-content:space-between;align-items:center;border-left:3px solid transparent;transition:all 0.12s;gap:8px;}
+.company-btn:hover{background:var(--surface2);border-left-color:var(--accent2);}
+.company-btn.active{background:var(--surface2);border-left-color:var(--accent);}
+.cb-l{display:flex;flex-direction:column;gap:2px;min-width:0;}
+.cb-sym{font-family:var(--fm);font-size:12px;font-weight:500;color:var(--text);}
+.cb-name{font-size:10px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:120px;}
+.company-btn.active .cb-sym{color:var(--accent);}
+.cb-r{display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex-shrink:0;}
+.cb-price{font-family:var(--fm);font-size:11px;color:var(--text);}
+.cb-ret{font-family:var(--fm);font-size:10px;}
+
+/* Main */
+main{overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:14px;}
+
+/* Stats */
+.stats-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;}
+.stat-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:4px;}
+.stat-label{font-family:var(--fm);font-size:10px;letter-spacing:1.2px;color:var(--muted);text-transform:uppercase;}
+.stat-value{font-size:19px;font-weight:700;letter-spacing:-0.5px;}
+.stat-sub{font-family:var(--fm);font-size:10px;color:var(--muted);}
+.gain{color:var(--gain);}
+.loss{color:var(--loss);}
+
+/* Live badge */
+.live-badge{display:inline-flex;align-items:center;gap:6px;background:var(--surface2);border:1px solid var(--border);border-radius:20px;padding:4px 12px;font-family:var(--fm);font-size:12px;}
+.lp{font-weight:500;color:var(--text);}
+
+/* Chart */
+.chart-panel{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px;}
+.chart-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px;gap:12px;flex-wrap:wrap;}
+.chart-title{font-size:17px;font-weight:700;}
+.chart-meta{font-family:var(--fm);font-size:10px;color:var(--muted);margin-top:3px;}
+.chart-controls{display:flex;align-items:center;gap:8px;}
+.tab-group{display:flex;gap:3px;background:var(--surface2);padding:3px;border-radius:8px;}
+.tab{background:none;border:none;color:var(--muted);font-family:var(--fm);font-size:11px;padding:5px 11px;border-radius:6px;cursor:pointer;transition:all 0.12s;}
+.tab.active{background:var(--accent);color:#0a0a0f;font-weight:500;}
+.chart-wrap{position:relative;height:255px;}
+.refresh-btn{background:var(--surface2);border:1px solid var(--border);color:var(--muted);font-family:var(--fm);font-size:11px;padding:5px 11px;border-radius:8px;cursor:pointer;}
+.refresh-btn:hover{border-color:var(--accent);color:var(--accent);}
+
+/* Bottom row */
+.bottom-row{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px;}
+.panel-title{font-family:var(--fm);font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);margin-bottom:12px;}
+.mv-tabs{display:flex;gap:4px;margin-bottom:12px;}
+.mv-tab{background:none;border:1px solid var(--border);color:var(--muted);font-family:var(--fm);font-size:10px;padding:4px 9px;border-radius:6px;cursor:pointer;transition:all 0.12s;}
+.mv-tab.active{background:var(--surface2);color:var(--text);border-color:var(--accent2);}
+.mover-row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);}
+.mover-row:last-child{border-bottom:none;}
+.mr-sym{font-family:var(--fm);font-size:12px;font-weight:500;}
+.mr-name{font-size:10px;color:var(--muted);}
+.mr-ret{font-family:var(--fm);font-size:12px;font-weight:500;}
+.cmp-controls{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;}
+select{background:var(--surface2);border:1px solid var(--border);color:var(--text);font-family:var(--fm);font-size:11px;padding:6px 9px;border-radius:8px;cursor:pointer;outline:none;}
+.cmp-btn{background:var(--accent2);color:#fff;border:none;font-family:var(--fd);font-size:12px;font-weight:600;padding:6px 14px;border-radius:8px;cursor:pointer;opacity:1;transition:opacity 0.12s;}
+.cmp-btn:hover{opacity:.85;}
+.cmp-wrap{position:relative;height:175px;}
+
+/* Toast */
+.toast{position:fixed;bottom:24px;right:24px;background:var(--surface);border:1px solid var(--border);color:var(--text);font-family:var(--fm);font-size:12px;padding:10px 18px;border-radius:10px;z-index:999;opacity:0;transform:translateY(8px);transition:all 0.2s;}
+.toast.show{opacity:1;transform:translateY(0);}
+.toast.success{border-color:var(--gain);color:var(--gain);}
+.toast.error{border-color:var(--loss);color:var(--loss);}
+</style>
+</head>
+<body>
+
+<div class="ticker-wrap"><div class="ticker-track" id="ticker-track"><div class="ticker-item"><span class="live-dot"></span><span class="ti-name">Loading indices...</span></div></div></div>
+
+<header>
+  <div class="logo">Stock<span>Lens</span></div>
+  <div class="search-wrap">
+    <input class="search-input" id="search-input" placeholder="Search any NSE stock — RELIANCE, Infosys, HDFC..." autocomplete="off"/>
+    <div class="search-dropdown" id="search-dropdown"></div>
+  </div>
+  <div class="header-right">
+    <span class="countdown-pill" id="countdown">30s</span>
+    <button class="bhavcopy-btn" onclick="downloadBhavcopy()">Bhavcopy CSV</button>
+    <span class="clock" id="clock">--:--:--</span>
+  </div>
+</header>
+
+<div class="body-layout">
+  <aside>
+    <div class="wl-tabs">
+      <button class="wl-tab active" onclick="switchWLTab('all',this)">All</button>
+      <button class="wl-tab" onclick="switchWLTab('gainers',this)">Gainers</button>
+      <button class="wl-tab" onclick="switchWLTab('losers',this)">Losers</button>
+      <button class="wl-tab" onclick="switchWLTab('active',this)">Active</button>
+    </div>
+    <div class="company-list" id="company-list"></div>
+  </aside>
+
+  <main>
+    <div class="stats-grid" id="stats-grid">
+      <div class="stat-card" style="grid-column:1/-1"><div class="stat-label">Select a stock to begin</div></div>
+    </div>
+
+    <div class="chart-panel">
+      <div class="chart-header">
+        <div>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div class="chart-title" id="chart-title">Select a company</div>
+            <div class="live-badge" id="live-badge" style="display:none;">
+              <span class="live-dot"></span>
+              <span class="lp" id="live-price">—</span>
+              <span id="live-change" style="font-size:11px;">—</span>
+            </div>
+          </div>
+          <div class="chart-meta" id="chart-meta">Click any company on the left</div>
+        </div>
+        <div class="chart-controls">
+          <div class="tab-group">
+            <button class="tab active" onclick="switchChart('close',this)">Close</button>
+            <button class="tab" onclick="switchChart('ma_7',this)">MA 7</button>
+            <button class="tab" onclick="switchChart('daily_return',this)">Return</button>
+          </div>
+          <button class="refresh-btn" onclick="manualRefresh()">↻</button>
+        </div>
+      </div>
+      <div class="chart-wrap"><canvas id="main-chart"></canvas></div>
+    </div>
+
+    <div class="bottom-row">
+      <div class="panel">
+        <div class="panel-title">Market movers</div>
+        <div class="mv-tabs">
+          <button class="mv-tab active" onclick="switchMovers('gainers',this)">Gainers</button>
+          <button class="mv-tab" onclick="switchMovers('losers',this)">Losers</button>
+          <button class="mv-tab" onclick="switchMovers('active',this)">Most active</button>
+        </div>
+        <div id="movers-list"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-title">Compare stocks</div>
+        <div class="cmp-controls">
+          <select id="cmp1"></select>
+          <select id="cmp2"></select>
+          <button class="cmp-btn" onclick="loadCompare()">Compare</button>
+        </div>
+        <div class="cmp-wrap"><canvas id="compare-chart"></canvas></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const API = "http://localhost:8000";
+let mainChart = null, compareChart = null;
+let currentData = [], currentMetric = "close", currentSymbol = null;
+let allCompanies = [], moversData = {}, wlTab = "all";
+let countdownVal = 30, refreshInterval = null;
+
+// Clock
+function updateClock() {
+  document.getElementById("clock").textContent =
+    new Date().toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit",second:"2-digit"});
+}
+updateClock(); setInterval(updateClock, 1000);
+
+// Toast
+function showToast(msg, type="") {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.className = `toast show ${type}`;
+  setTimeout(() => t.className = "toast", 3000);
+}
+
+// Countdown
+function startCountdown() {
+  countdownVal = 30;
+  clearInterval(refreshInterval);
+  refreshInterval = setInterval(() => {
+    countdownVal--;
+    document.getElementById("countdown").textContent = `${countdownVal}s`;
+    if (countdownVal <= 0) {
+      countdownVal = 30;
+      if (currentSymbol) refreshLivePrice();
+      loadTicker();
+    }
+  }, 1000);
+}
+
+// Ticker
+async function loadTicker() {
+  try {
+    const res = await fetch(`${API}/indices`);
+    const data = await res.json();
+    const track = document.getElementById("ticker-track");
+    const html = data.map(idx => {
+      const price = idx.price ? idx.price.toLocaleString("en-IN") : "—";
+      const chg = idx.change_pct;
+      const cls = chg === null ? "" : chg >= 0 ? "gain" : "loss";
+      const sign = chg !== null && chg >= 0 ? "+" : "";
+      const chgTxt = chg !== null ? `${sign}${chg.toFixed(2)}%` : "";
+      return `<div class="ticker-item"><span class="live-dot"></span><span class="ti-name">${idx.name}</span><span class="ti-price">${price}</span><span class="ti-chg ${cls}">${chgTxt}</span></div>`;
+    }).join("");
+    track.innerHTML = html + html;
+  } catch(e) {}
+}
+
+// Companies
+async function loadCompanies() {
+  const res = await fetch(`${API}/companies`);
+  allCompanies = await res.json();
+  const s1 = document.getElementById("cmp1"), s2 = document.getElementById("cmp2");
+  s1.innerHTML = ""; s2.innerHTML = "";
+  allCompanies.forEach((c,i) => {
+    [s1,s2].forEach(sel => {
+      const o = document.createElement("option");
+      o.value = c.symbol; o.textContent = c.symbol;
+      if (sel === s2 && i === 1) o.selected = true;
+      sel.appendChild(o);
+    });
+  });
+  renderWatchlist();
+  if (allCompanies.length) loadStock(allCompanies[0].symbol);
+}
+
+// Watchlist
+function renderWatchlist() {
+  let companies = [...allCompanies];
+  if (wlTab === "gainers" && moversData.top_gainers) {
+    const syms = moversData.top_gainers.map(s => s.symbol);
+    companies = companies.filter(c => syms.includes(c.symbol));
+  } else if (wlTab === "losers" && moversData.top_losers) {
+    const syms = moversData.top_losers.map(s => s.symbol);
+    companies = companies.filter(c => syms.includes(c.symbol));
+  } else if (wlTab === "active" && moversData.most_active) {
+    const syms = moversData.most_active.map(s => s.symbol);
+    companies = companies.filter(c => syms.includes(c.symbol));
+  }
+
+  const allMovers = [
+    ...(moversData.top_gainers||[]),
+    ...(moversData.top_losers||[]),
+    ...(moversData.most_active||[])
+  ];
+
+  document.getElementById("company-list").innerHTML = companies.map(c => {
+    const m = allMovers.find(x => x.symbol === c.symbol);
+    const ret = m ? (m.daily_return * 100).toFixed(2) : null;
+    const cls = ret ? (parseFloat(ret) >= 0 ? "gain" : "loss") : "";
+    const sign = ret && parseFloat(ret) >= 0 ? "+" : "";
+    return `<button class="company-btn ${c.symbol===currentSymbol?'active':''}" onclick="loadStock('${c.symbol}',this)">
+      <div class="cb-l"><span class="cb-sym">${c.symbol}</span><span class="cb-name">${c.company_name}</span></div>
+      <div class="cb-r">
+        ${m ? `<span class="cb-price">₹${m.close.toLocaleString("en-IN")}</span>` : ""}
+        ${ret ? `<span class="cb-ret ${cls}">${sign}${ret}%</span>` : ""}
+      </div>
+    </button>`;
+  }).join("");
+}
+
+function switchWLTab(tab, btn) {
+  wlTab = tab;
+  document.querySelectorAll(".wl-tab").forEach(b => b.classList.remove("active"));
+  btn.classList.add("active");
+  renderWatchlist();
+}
+
+// Load stock
+async function loadStock(symbol, btn) {
+  currentSymbol = symbol;
+  document.querySelectorAll(".company-btn").forEach(b => b.classList.remove("active"));
+  if (btn) btn.classList.add("active");
+  else document.querySelectorAll(".company-btn").forEach(b => {
+    if (b.querySelector(".cb-sym")?.textContent === symbol) b.classList.add("active");
+  });
+
+  try {
+    const [dRes, sRes] = await Promise.all([
+      fetch(`${API}/data/${symbol}`),
+      fetch(`${API}/summary/${symbol}`)
+    ]);
+    currentData = await dRes.json();
+    const summary = await sRes.json();
+    renderStats(summary, currentData);
+    renderChart(currentMetric);
+    document.getElementById("chart-title").textContent = `${summary.company_name} (${symbol})`;
+    document.getElementById("chart-meta").textContent =
+      `Last 30 trading days  ·  52W: ₹${summary.week52_low} – ₹${summary.week52_high}  ·  Volatility: ${(summary.avg_volatility*100).toFixed(2)}%`;
+    refreshLivePrice();
+    startCountdown();
+  } catch(e) {
+    showToast(`Could not load ${symbol}`, "error");
+  }
+}
+
+// Live price
+async function refreshLivePrice() {
+  if (!currentSymbol) return;
+  try {
+    const res = await fetch(`${API}/live/${currentSymbol}`);
+    const d = await res.json();
+    if (!d.price) return;
+    document.getElementById("live-badge").style.display = "inline-flex";
+    document.getElementById("live-price").textContent = `₹${d.price.toLocaleString("en-IN")}`;
+    const el = document.getElementById("live-change");
+    el.textContent = `${d.change_pct >= 0 ? "+" : ""}${d.change_pct.toFixed(2)}%`;
+    el.className = d.change_pct >= 0 ? "gain" : "loss";
+    if (d.note) document.getElementById("chart-meta").textContent += "  ·  " + d.note;
+  } catch(e) {}
+}
+
+function manualRefresh() {
+  if (currentSymbol) { refreshLivePrice(); loadTicker(); startCountdown(); }
+}
+
+// Stats
+function renderStats(summary, data) {
+  const l = data[0];
+  const ret = (l.daily_return * 100).toFixed(2);
+  const retCls = l.daily_return >= 0 ? "gain" : "loss";
+  const vol = (summary.avg_volatility * 100).toFixed(2);
+  document.getElementById("stats-grid").innerHTML = `
+    <div class="stat-card">
+      <div class="stat-label">Latest close</div>
+      <div class="stat-value" style="color:var(--accent)">₹${summary.latest_close.toLocaleString("en-IN")}</div>
+      <div class="stat-sub">${summary.latest_date?.slice(0,10)}</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Daily return</div>
+      <div class="stat-value ${retCls}">${l.daily_return>=0?"+":""}${ret}%</div>
+      <div class="stat-sub">Today's move</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">52-week range</div>
+      <div class="stat-value" style="font-size:14px">₹${summary.week52_low} – ₹${summary.week52_high}</div>
+      <div class="stat-sub">Low – High</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Volatility score</div>
+      <div class="stat-value ${parseFloat(vol)>1.5?'loss':'gain'}">${vol}%</div>
+      <div class="stat-sub">30-day std dev</div>
+    </div>`;
+}
+
+// Chart
+function renderChart(metric) {
+  currentMetric = metric;
+  const labels = currentData.map(d => d.date?.slice(0,10)).reverse();
+  const values = currentData.map(d => d[metric]).reverse();
+  const isRet = metric === "daily_return";
+  if (mainChart) mainChart.destroy();
+  mainChart = new Chart(document.getElementById("main-chart"), {
+    type: isRet ? "bar" : "line",
+    data: { labels, datasets: [{
+      label: metric, data: values,
+      borderColor: "#c8f135",
+      backgroundColor: isRet
+        ? values.map(v => v>=0 ? "rgba(52,211,153,.65)" : "rgba(248,113,113,.65)")
+        : "rgba(200,241,53,.07)",
+      borderWidth: isRet ? 0 : 2, fill: !isRet, tension: 0.4, pointRadius: 0
+    }]},
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color:"#6b6b80", font:{ family:"DM Mono",size:10 } }, grid:{ color:"#1e1e2a" } },
+        y: { ticks: { color:"#6b6b80", font:{ family:"DM Mono",size:10 } }, grid:{ color:"#1e1e2a" } }
+      }
+    }
+  });
+}
+
+function switchChart(metric, tab) {
+  document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+  tab.classList.add("active");
+  if (currentData.length) renderChart(metric);
+}
+
+// Movers
+let activeMoverTab = "gainers";
+async function loadMovers() {
+  try {
+    const res = await fetch(`${API}/insights/top-movers`);
+    moversData = await res.json();
+    renderMovers(activeMoverTab);
+    renderWatchlist();
+  } catch(e) {}
+}
+
+function renderMovers(type) {
+  activeMoverTab = type;
+  const key = type==="gainers"?"top_gainers":type==="losers"?"top_losers":"most_active";
+  const data = moversData[key] || [];
+  document.getElementById("movers-list").innerHTML = data.map(s => {
+    const ret = (s.daily_return*100).toFixed(2);
+    const cls = s.daily_return>=0?"gain":"loss";
+    return `<div class="mover-row">
+      <div><div class="mr-sym">${s.symbol}</div><div class="mr-name">${s.company_name}</div></div>
+      <div style="text-align:right">
+        <div class="mr-ret ${cls}">${s.daily_return>=0?"+":""}${ret}%</div>
+        <div style="font-family:var(--fm);font-size:10px;color:var(--muted)">₹${s.close}</div>
+      </div>
+    </div>`;
+  }).join("") || `<div style="color:var(--muted);font-size:12px;padding:10px 0">No data</div>`;
+}
+
+function switchMovers(type, btn) {
+  document.querySelectorAll(".mv-tab").forEach(b => b.classList.remove("active"));
+  btn.classList.add("active");
+  renderMovers(type);
+}
+
+// Compare
+async function loadCompare() {
+  const s1=document.getElementById("cmp1").value, s2=document.getElementById("cmp2").value;
+  const res = await fetch(`${API}/compare?symbol1=${s1}&symbol2=${s2}`);
+  const data = await res.json();
+  const labels = data[s1].map(d=>d.date?.slice(0,10)).reverse();
+  if (compareChart) compareChart.destroy();
+  compareChart = new Chart(document.getElementById("compare-chart"), {
+    type:"line",
+    data:{ labels, datasets:[
+      { label:s1, data:data[s1].map(d=>d.close).reverse(), borderColor:"#c8f135", backgroundColor:"transparent", borderWidth:2, tension:0.4, pointRadius:0 },
+      { label:s2, data:data[s2].map(d=>d.close).reverse(), borderColor:"#7b61ff", backgroundColor:"transparent", borderWidth:2, tension:0.4, pointRadius:0 }
+    ]},
+    options:{ responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{ labels:{ color:"#eeeef2", font:{ family:"DM Mono",size:10 } } } },
+      scales:{
+        x:{ ticks:{ color:"#6b6b80", font:{ family:"DM Mono",size:10 } }, grid:{ color:"#1e1e2a" } },
+        y:{ ticks:{ color:"#6b6b80", font:{ family:"DM Mono",size:10 } }, grid:{ color:"#1e1e2a" } }
+      }
+    }
+  });
+}
+
+// Search — full NSE list
+const searchInput = document.getElementById("search-input");
+const searchDropdown = document.getElementById("search-dropdown");
+let searchTimer = null;
+
+searchInput.addEventListener("input", () => {
+  clearTimeout(searchTimer);
+  const q = searchInput.value.trim();
+  if (!q) { searchDropdown.classList.remove("open"); return; }
+  searchTimer = setTimeout(async () => {
+    try {
+      const res = await fetch(`${API}/search?q=${encodeURIComponent(q)}`);
+      const items = await res.json();
+      if (!items.length) {
+        searchDropdown.innerHTML = `<div class="search-tip">No matches for "${q}"</div>`;
+      } else {
+        searchDropdown.innerHTML = items.map(c => {
+          const inDB = allCompanies.some(x => x.symbol === c.symbol);
+          return `<div class="search-item">
+            <span class="si-sym">${c.symbol}</span>
+            <span class="si-name">${c.company_name}</span>
+            ${inDB
+              ? `<button class="si-add" onclick="selectExisting('${c.symbol}')">View</button>`
+              : `<button class="si-add" id="add-${c.symbol}" onclick="addStock('${c.symbol}','${c.company_name.replace(/'/g,"\\'")}',this)">+ Add</button>`
+            }
+          </div>`;
+        }).join("");
+      }
+      searchDropdown.classList.add("open");
+    } catch(e) {}
+  }, 280);
+});
+
+document.addEventListener("click", e => {
+  if (!e.target.closest(".search-wrap")) searchDropdown.classList.remove("open");
+});
+
+function selectExisting(symbol) {
+  searchInput.value = ""; searchDropdown.classList.remove("open");
+  loadStock(symbol);
+}
+
+async function addStock(symbol, name, btn) {
+  btn.textContent = "Adding..."; btn.classList.add("loading"); btn.disabled = true;
+  try {
+    const res = await fetch(`${API}/add/${symbol}`, { method: "POST" });
+    const data = await res.json();
+    if (data.status === "already_exists" || data.status === "added") {
+      if (!allCompanies.find(c => c.symbol === symbol)) {
+        allCompanies.push({ symbol, company_name: name });
+        ["cmp1","cmp2"].forEach(id => {
+          const o = document.createElement("option");
+          o.value = symbol; o.textContent = symbol;
+          document.getElementById(id).appendChild(o);
+        });
+      }
+      renderWatchlist();
+      searchInput.value = ""; searchDropdown.classList.remove("open");
+      showToast(`${symbol} added — ${data.rows||""} rows loaded`, "success");
+      loadStock(symbol);
+    }
+  } catch(e) {
+    showToast(`Failed to add ${symbol}`, "error");
+    btn.textContent = "+ Add"; btn.classList.remove("loading"); btn.disabled = false;
+  }
+}
+
+// Bhavcopy
+function downloadBhavcopy() { window.open(`${API}/bhavcopy`, "_blank"); }
+
+// Init
+async function init() {
+  await loadTicker();
+  await loadCompanies();
+  await loadMovers();
+  startCountdown();
+}
+init();
+</script>
+</body>
+</html>
